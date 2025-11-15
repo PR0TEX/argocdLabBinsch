@@ -1,0 +1,47 @@
+#cloud-config
+package_update: true
+package_upgrade: true
+
+packages:
+  - curl
+  - ca-certificates
+  - bash-completion
+
+write_files:
+  - path: /usr/local/bin/init.sh
+    permissions: '0500'
+    content: |
+      #!/bin/bash
+      set -euo pipefail
+
+      sudo curl -sfL https://get.k3s.io | INSTALL_K3S_EXEC="--disable traefik" K3S_KUBECONFIG_MODE="644" INSTALL_K3S_VERSION="v1.34.1+k3s1" sh -
+
+      while ! systemctl is-active --quiet k3s; do
+        sleep 3
+      done
+
+      export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
+      # echo "export KUBECONFIG=/etc/rancher/k3s/k3s.yaml" >> /etc/profile.d/kubeconfig.sh
+
+      curl -fsSL -o get_helm.sh https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3
+      chmod 700 get_helm.sh
+      ./get_helm.sh
+      rm get_helm.sh
+
+      ARCH=$(uname -m)
+      if [ "$ARCH" = "x86_64" ]; then
+        ARGO_ARCH="amd64"
+      else
+        ARGO_ARCH="arm64"
+      fi
+
+      curl -sSL -o argocd-linux https://github.com/argoproj/argo-cd/releases/latest/download/argocd-linux-$ARGO_ARCH
+      install -m 555 argocd-linux /usr/local/bin/argocd
+      rm argocd-linux
+
+      echo "source <(kubectl completion bash)" >> /home/ubuntu/.bashrc
+      echo "source <(helm completion bash)" >> /home/ubuntu/.bashrc
+      chown ubuntu:ubuntu /home/ubuntu/.bashrc
+
+runcmd:
+  - /usr/local/bin/init.sh
